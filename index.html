@@ -2186,58 +2186,30 @@
         // ========= 真太阳时系统结束 =========
 
         // ========= 八字精确排盘引擎 (基于 lunar-javascript) =========
+        const BAZI_HOUR_MAP = {'子':0,'丑':2,'寅':4,'卯':6,'辰':8,'巳':10,'午':12,'未':14,'申':16,'酉':18,'戌':20,'亥':22};
         function calculateBazi(year, month, day, timeBranchChar) {
             try {
-                const solar = Solar.fromYmd(year, month, day);
+                const tb = timeBranchChar || '子';
+                const hour = (BAZI_HOUR_MAP[tb] !== undefined) ? BAZI_HOUR_MAP[tb] : 0;
+                const solar = Solar.fromYmdHms(year, month, day, hour, 0, 0);
                 const lunar = solar.getLunar();
                 const eightChar = lunar.getEightChar();
-                
-                const result = {
-                    yearGan: eightChar.getYearGan(),
-                    yearZhi: eightChar.getYearZhi(),
-                    monthGan: eightChar.getMonthGan(),
-                    monthZhi: eightChar.getMonthZhi(),
-                    dayGan: eightChar.getDayGan(),
-                    dayZhi: eightChar.getDayZhi(),
-                    timeGan: '',
-                    timeZhi: timeBranchChar || '子'
-                };
-                
-                // 计算时柱天干：五鼠遁时起时法
-                // 甲己日起甲子时，乙庚日起丙子时，丙辛日起戊子时，丁壬日起庚子时，戊癸日起壬子时
-                const dayGanIndex = '甲乙丙丁戊己庚辛壬癸'.indexOf(result.dayGan);
-                const timeZhiIndex = '子丑寅卯辰巳午未申酉戌亥'.indexOf(result.timeZhi);
-                
-                let timeGanStartIndex;
-                if ([0, 5].includes(dayGanIndex % 5)) {
-                    // 甲/己日 → 子时起甲
-                    timeGanStartIndex = 0;
-                } else if ([1, 6].includes(dayGanIndex % 5)) {
-                    // 乙/庚日 → 子时起丙
-                    timeGanStartIndex = 2;
-                } else if ([2, 7].includes(dayGanIndex % 5)) {
-                    // 丙/辛日 → 子时起戊
-                    timeGanStartIndex = 4;
-                } else if ([3, 8].includes(dayGanIndex % 5)) {
-                    // 丁/壬日 → 子时起庚
-                    timeGanStartIndex = 6;
-                } else {
-                    // 戊/癸日 → 子时起壬
-                    timeGanStartIndex = 8;
-                }
-                
-                const tianGan = '甲乙丙丁戊己庚辛壬癸';
-                result.timeGan = tianGan[(timeGanStartIndex + timeZhiIndex) % 10];
-                
+
+                // 四柱全部交给排盘引擎：年柱按立春、月柱按节气、日柱按干支、时柱按五鼠遁
+                const y = eightChar.getYear();
+                const m = eightChar.getMonth();
+                const d = eightChar.getDay();
+                const t = eightChar.getTime();
+
                 return {
                     success: true,
-                    year: result.yearGan + result.yearZhi,
-                    month: result.monthGan + result.monthZhi,
-                    day: result.dayGan + result.dayZhi,
-                    time: result.timeGan + result.timeZhi,
-                    full: result.yearGan + result.yearZhi + ' ' + result.monthGan + result.monthZhi + ' ' + result.dayGan + result.dayZhi + ' ' + result.timeGan + result.timeZhi,
-                    dayMaster: result.dayGan,
-                    lunar: '农历' + lunar.getYearInGanZhi() + '年' + lunar.getMonthInChinese() + '月' + lunar.getDayInChinese()
+                    year: y,
+                    month: m,
+                    day: d,
+                    time: t,
+                    full: y + ' ' + m + ' ' + d + ' ' + t,
+                    dayMaster: eightChar.getDayGan(),
+                    lunar: '农历' + lunar.getYearInGanZhiByLiChun() + '年' + lunar.getMonthInChinese() + '月' + lunar.getDayInChinese()
                 };
             } catch(e) {
                 console.error('八字排盘失败:', e);
@@ -2919,6 +2891,17 @@
                     
                     // 【关键修复】前端精确排盘——男方八字
                     const mDateParts = formData.maleBirthdate.split('-');
+                    let mYear = parseInt(mDateParts[0]);
+                    let mMonth = parseInt(mDateParts[1]);
+                    let mDay = parseInt(mDateParts[2]);
+                    // 阴历转阳历
+                    if (formData.maleCalendarType === '阴历') {
+                        try {
+                            const mLunar = Lunar.fromYmd(mYear, mMonth, mDay);
+                            const mSolar = mLunar.getSolar();
+                            mYear = mSolar.getYear(); mMonth = mSolar.getMonth(); mDay = mSolar.getDay();
+                        } catch(e) { console.error('男方阴历转阳历失败:', e); }
+                    }
                     // 男方真太阳时校正
                     let maleTimeBranch = extractTimeBranch(formData.maleBirthtime);
                     let maleSolarCorrection = '';
@@ -2932,10 +2915,21 @@
                             }
                         }
                     }
-                    mBazi = calculateBazi(parseInt(mDateParts[0]), parseInt(mDateParts[1]), parseInt(mDateParts[2]), maleTimeBranch);
+                    mBazi = calculateBazi(mYear, mMonth, mDay, maleTimeBranch);
                     
                     // 女方真太阳时校正
                     const fDateParts = formData.femaleBirthdate.split('-');
+                    let fYear = parseInt(fDateParts[0]);
+                    let fMonth = parseInt(fDateParts[1]);
+                    let fDay = parseInt(fDateParts[2]);
+                    // 阴历转阳历
+                    if (formData.femaleCalendarType === '阴历') {
+                        try {
+                            const fLunar = Lunar.fromYmd(fYear, fMonth, fDay);
+                            const fSolar = fLunar.getSolar();
+                            fYear = fSolar.getYear(); fMonth = fSolar.getMonth(); fDay = fSolar.getDay();
+                        } catch(e) { console.error('女方阴历转阳历失败:', e); }
+                    }
                     let femaleTimeBranch = extractTimeBranch(formData.femaleBirthtime);
                     let femaleSolarCorrection = '';
                     if (formData.femaleBirthplace) {
@@ -2948,7 +2942,7 @@
                             }
                         }
                     }
-                    fBazi = calculateBazi(parseInt(fDateParts[0]), parseInt(fDateParts[1]), parseInt(fDateParts[2]), femaleTimeBranch);
+                    fBazi = calculateBazi(fYear, fMonth, fDay, femaleTimeBranch);
                     
                     let yinyuanBaziStr = '';
                     if (mBazi.success && fBazi.success) {
@@ -3144,9 +3138,20 @@ ${nsBaziStr}
                     
                     // 【关键修复】前端精确排盘，不依赖LLM计算八字
                     const baziDateParts = formData.birthdate.split('-');
-                    const baziYear = parseInt(baziDateParts[0]);
-                    const baziMonth = parseInt(baziDateParts[1]);
-                    const baziDay = parseInt(baziDateParts[2]);
+                    let baziYear = parseInt(baziDateParts[0]);
+                    let baziMonth = parseInt(baziDateParts[1]);
+                    let baziDay = parseInt(baziDateParts[2]);
+
+                    // 阴历转阳历（与姓名打分保持同一套逻辑）
+                    if (formData.calendarType === '阴历') {
+                        try {
+                            const baziLunar = Lunar.fromYmd(baziYear, baziMonth, baziDay);
+                            const baziSolar = baziLunar.getSolar();
+                            baziYear = baziSolar.getYear();
+                            baziMonth = baziSolar.getMonth();
+                            baziDay = baziSolar.getDay();
+                        } catch(e) { console.error('八字排盘-阴历转阳历失败:', e); }
+                    }
                     
                     // 真太阳时校正
                     let baziTimeBranch = extractTimeBranch(formData.birthtime);
